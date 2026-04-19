@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>お気に入りレシピ集</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', sans-serif;
+      background: #fdf6ec;
+      color: #333;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #ff6b35, #f7931e);
+      color: white;
+      padding: 2rem 1rem;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(255,107,53,0.3);
+    }
+    header h1 { font-size: 2rem; letter-spacing: 0.05em; }
+    header p  { margin-top: 0.5rem; opacity: 0.9; font-size: 0.95rem; }
+
+    .search-bar {
+      max-width: 480px;
+      margin: 1.5rem auto 0;
+      display: flex;
+      gap: 0.5rem;
+    }
+    .search-bar input {
+      flex: 1;
+      padding: 0.6rem 1rem;
+      border: none;
+      border-radius: 999px;
+      font-size: 1rem;
+      outline: none;
+    }
+    .search-bar button {
+      background: white;
+      color: #ff6b35;
+      border: none;
+      border-radius: 999px;
+      padding: 0.6rem 1.2rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .tag-filter {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1.5rem 1rem 0;
+    }
+    .tag-btn {
+      background: white;
+      border: 2px solid #ff6b35;
+      color: #ff6b35;
+      border-radius: 999px;
+      padding: 0.3rem 1rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tag-btn:hover, .tag-btn.active {
+      background: #ff6b35;
+      color: white;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+
+    .recipe-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      transition: transform 0.2s, box-shadow 0.2s;
+      cursor: pointer;
+    }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.14); }
+
+    .card-emoji {
+      background: #fff3e8;
+      font-size: 4rem;
+      text-align: center;
+      padding: 1.5rem 0;
+    }
+
+    .card-body { padding: 1.2rem; }
+    .card-body h2 { font-size: 1.15rem; margin-bottom: 0.3rem; }
+    .card-body .desc { font-size: 0.88rem; color: #666; margin-bottom: 0.8rem; line-height: 1.5; }
+
+    .meta {
+      display: flex;
+      gap: 0.8rem;
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 0.8rem;
+    }
+    .meta span::before { margin-right: 0.2rem; }
+
+    .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .tag {
+      background: #fff3e8;
+      color: #ff6b35;
+      border-radius: 999px;
+      padding: 0.2rem 0.7rem;
+      font-size: 0.75rem;
+      font-weight: bold;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: white;
+      border-radius: 20px;
+      max-width: 560px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 2rem;
+      position: relative;
+    }
+    .modal h2 { font-size: 1.4rem; margin-bottom: 1rem; }
+    .modal .emoji { font-size: 3rem; margin-bottom: 0.5rem; }
+    .modal .close {
+      position: absolute;
+      top: 1rem; right: 1.2rem;
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: #999;
+    }
+    .modal section { margin-top: 1rem; }
+    .modal section h3 { font-size: 1rem; color: #ff6b35; margin-bottom: 0.4rem; }
+    .modal ul, .modal ol { padding-left: 1.4rem; line-height: 1.8; font-size: 0.93rem; }
+
+    footer {
+      text-align: center;
+      padding: 2rem;
+      color: #aaa;
+      font-size: 0.85rem;
+    }
+
+    .no-result {
+      text-align: center;
+      color: #999;
+      padding: 3rem 0;
+      font-size: 1rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🍳 お気に入りレシピ集</h1>
+  <p>家族みんなが喜ぶ、とっておきの料理レシピをまとめました</p>
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="料理名・食材で検索…" oninput="filterRecipes()">
+    <button onclick="filterRecipes()">検索</button>
+  </div>
+</header>
+
+<div class="tag-filter" id="tagFilter"></div>
+
+<main>
+  <div class="recipe-grid" id="recipeGrid"></div>
+  <p class="no-result" id="noResult">該当するレシピが見つかりませんでした。</p>
+</main>
+
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <button class="close" onclick="closeModalDirect()">✕</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<footer>© 2026 お気に入りレシピ集 — Made with ❤️ &amp; Claude Code</footer>
+
+<script>
+const recipes = [
+  {
+    id: 1,
+    emoji: "🍛",
+    name: "基本のチキンカレー",
+    desc: "スパイスから作る本格カレー。週末にじっくり煮込むと絶品！",
+    time: "60分",
+    difficulty: "★★☆",
+    servings: "4人分",
+    tags: ["カレー", "鶏肉", "スパイス", "週末ごはん"],
+    ingredients: [
+      "鶏もも肉 500g",
+      "玉ねぎ 2個",
+      "トマト 2個（またはトマト缶1缶）",
+      "にんにく 3片、生姜 1片",
+      "カレー粉 大さじ2",
+      "クミン・コリアンダー・ターメリック 各小さじ1",
+      "塩 小さじ1.5",
+      "植物油 大さじ2",
+      "水 300ml"
+    ],
+    steps: [
+      "玉ねぎをみじん切りにし、油で飴色になるまで中火で20分炒める。",
+      "にんにく・生姜をすりおろして加え、さらに2分炒める。",
+      "スパイスを加えて30秒炒め、香りを立てる。",
+      "鶏肉を一口大に切って加え、表面が白くなるまで炒める。",
+      "トマクを加えて潰しながら5分煮る。",
+      "水を加えて中火で30分煮込み、塩で味を整えて完成。"
+    ]
+  },
+  {
+    id: 2,
+    emoji: "🍝",
+    name: "トマトクリームパスタ",
+    desc: "トマトの酸味と生クリームのまろやかさが絶妙なバランス。20分でできる平日の定番！",
+    time: "20分",
+    difficulty: "★☆☆",
+    servings: "2人分",
+    tags: ["パスタ", "簡単", "洋食", "平日ごはん"],
+    ingredients: [
+      "スパゲッティ 200g",
+      "ベーコン 100g",
+      "玉ねぎ 1/2個",
+      "トマト缶（ホール）1缶",
+      "生クリーム 100ml",
+      "にんにく 1片",
+      "オリーブオイル 大さじ1",
+      "塩・こしょう 適量",
+      "パルメザンチーズ 適量"
+    ],
+    steps: [
+      "パスタを塩茹でする（袋の指示より1分短め）。",
+      "フライパンでにんにく・ベーコン・玉ねぎを炒める。",
+      "トマト缶を加えてつぶしながら10分煮詰める。",
+      "生クリームを加えてひと煮立ちさせる。",
+      "茹でたパスタをソースに加え、塩こしょうで味を整える。",
+      "皿に盛り、パルメザンチーズをかけて完成。"
+    ]
+  },
+  {
+    id: 3,
+    emoji: "🥗",
+    name: "シーザーサラダ",
+    desc: "手作りドレッシングが決め手。クルトンのザクザク感が止まらない！",
+    time: "15分",
+    difficulty: "★☆☆",
+    servings: "2人分",
+    tags: ["サラダ", "ヘルシー", "前菜", "簡単"],
+    ingredients: [
+      "ロメインレタス（またはレタス）1玉",
+      "食パン 2枚（クルトン用）",
+      "ベーコン 60g",
+      "パルメザンチーズ 30g",
+      "【ドレッシング】マヨネーズ 大さじ3",
+      "レモン汁 大さじ1",
+      "にんにく（すりおろし）1/2片",
+      "アンチョビペースト 小さじ1（なくてもOK）",
+      "塩・こしょう 少々"
+    ],
+    steps: [
+      "食パンを1.5cm角に切り、オリーブオイルで焼いてクルトンを作る。",
+      "ベーコンをカリカリになるまでフライパンで炒める。",
+      "ドレッシングの材料をすべて混ぜ合わせる。",
+      "レタスを食べやすい大きさにちぎる。",
+      "レタスにドレッシングを和え、クルトン・ベーコン・チーズをのせて完成。"
+    ]
+  },
+  {
+    id: 4,
+    emoji: "🍜",
+    name: "醤油ラーメン（自家製スープ）",
+    desc: "鶏ガラと醤油タレで作る本格スープ。手間はかかるけど感動の一杯！",
+    time: "90分",
+    difficulty: "★★★",
+    servings: "4人分",
+    tags: ["ラーメン", "和食", "鶏肉", "週末ごはん"],
+    ingredients: [
+      "鶏ガラ 2羽分",
+      "長ネギの青い部分 1本",
+      "生姜 1片",
+      "水 2L",
+      "【醤油タレ】醤油 100ml",
+      "みりん 50ml",
+      "酒 50ml",
+      "中華麺 4玉",
+      "【トッピング】チャーシュー・メンマ・煮卵・海苔"
+    ],
+    steps: [
+      "鶏ガラを沸騰したお湯で1分茹でてアク抜きし、水洗いする。",
+      "水2Lに鶏ガラ・ネギ・生姜を入れ、中火で1時間煮出す。",
+      "スープを濾して鶏ガラを取り除く。",
+      "醤油・みりん・酒を煮切って醤油タレを作る。",
+      "丼にタレ大さじ2を入れ、スープ300mlを注ぐ。",
+      "茹でた麺をのせ、トッピングを添えて完成。"
+    ]
+  },
+  {
+    id: 5,
+    emoji: "🎂",
+    name: "バスクチーズケーキ",
+    desc: "混ぜて焼くだけ！高温で焼いた表面のほろ苦さとなめらかな中身が絶品。",
+    time: "50分",
+    difficulty: "★★☆",
+    servings: "6人分（18cmケーキ型）",
+    tags: ["スイーツ", "チーズケーキ", "オーブン", "おやつ"],
+    ingredients: [
+      "クリームチーズ 400g（室温に戻す）",
+      "砂糖 130g",
+      "卵 3個",
+      "生クリーム 200ml",
+      "薄力粉 大さじ1"
+    ],
+    steps: [
+      "オーブンを240℃（220℃コンベクション）に予熱する。",
+      "型にクッキングシートを敷く（少しくしゃくしゃにすると敷きやすい）。",
+      "クリームチーズと砂糖をゴムベラでなめらかになるまで混ぜる。",
+      "卵を1個ずつ加えて混ぜ、生クリーム・薄力粉を加えてさらに混ぜる。",
+      "型に流し入れ、予熱したオーブンで25〜30分焼く（表面が濃い茶色になればOK）。",
+      "粗熱が取れたら冷蔵庫で3時間以上冷やして完成。"
+    ]
+  },
+  {
+    id: 6,
+    emoji: "🥘",
+    name: "肉じゃが",
+    desc: "日本の家庭料理の定番。ほっこり甘辛い味付けで白ごはんが進む！",
+    time: "35分",
+    difficulty: "★☆☆",
+    servings: "4人分",
+    tags: ["和食", "定番", "煮物", "牛肉"],
+    ingredients: [
+      "牛薄切り肉 200g",
+      "じゃがいも 4個",
+      "玉ねぎ 2個",
+      "にんじん 1本",
+      "絹さや 適量",
+      "醤油 大さじ4",
+      "砂糖 大さじ3",
+      "みりん 大さじ2",
+      "酒 大さじ2",
+      "だし汁 400ml"
+    ],
+    steps: [
+      "じゃがいも・にんじんを一口大に切り、玉ねぎをくし切りにする。",
+      "鍋に油を熱し、牛肉を炒めて色が変わったら野菜を加える。",
+      "だし汁を加えて中火で5分煮る。",
+      "醤油・砂糖・みりん・酒を加え、落し蓋をして15分煮込む。",
+      "じゃがいもに竹串がすっと通ったら絹さやを加え、2分で完成。"
+    ]
+  }
+];
+
+let activeTag = "すべて";
+
+function getAllTags() {
+  const tagSet = new Set(["すべて"]);
+  recipes.forEach(r => r.tags.forEach(t => tagSet.add(t)));
+  return [...tagSet];
+}
+
+function renderTagFilter() {
+  const container = document.getElementById("tagFilter");
+  getAllTags().forEach(tag => {
+    const btn = document.createElement("button");
+    btn.className = "tag-btn" + (tag === "すべて" ? " active" : "");
+    btn.textContent = tag;
+    btn.onclick = () => {
+      activeTag = tag;
+      document.querySelectorAll(".tag-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      filterRecipes();
+    };
+    container.appendChild(btn);
+  });
+}
+
+function filterRecipes() {
+  const query = document.getElementById("searchInput").value.toLowerCase();
+  const grid = document.getElementById("recipeGrid");
+  const noResult = document.getElementById("noResult");
+  grid.innerHTML = "";
+
+  const filtered = recipes.filter(r => {
+    const matchTag = activeTag === "すべて" || r.tags.includes(activeTag);
+    const matchSearch = !query ||
+      r.name.toLowerCase().includes(query) ||
+      r.desc.toLowerCase().includes(query) ||
+      r.tags.some(t => t.toLowerCase().includes(query)) ||
+      r.ingredients.some(i => i.toLowerCase().includes(query));
+    return matchTag && matchSearch;
+  });
+
+  if (filtered.length === 0) {
+    noResult.style.display = "block";
+    return;
+  }
+  noResult.style.display = "none";
+
+  filtered.forEach(r => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-emoji">${r.emoji}</div>
+      <div class="card-body">
+        <h2>${r.name}</h2>
+        <p class="desc">${r.desc}</p>
+        <div class="meta">
+          <span>⏱ ${r.time}</span>
+          <span>難易度 ${r.difficulty}</span>
+          <span>👥 ${r.servings}</span>
+        </div>
+        <div class="tags">${r.tags.map(t => `<span class="tag">${t}</span>`).join("")}</div>
+      </div>
+    `;
+    card.onclick = () => openModal(r);
+    grid.appendChild(card);
+  });
+}
+
+function openModal(r) {
+  document.getElementById("modalContent").innerHTML = `
+    <div class="emoji">${r.emoji}</div>
+    <h2>${r.name}</h2>
+    <div class="meta">
+      <span>⏱ ${r.time}</span>
+      <span>難易度 ${r.difficulty}</span>
+      <span>👥 ${r.servings}</span>
+    </div>
+    <div class="tags" style="margin:0.5rem 0">${r.tags.map(t => `<span class="tag">${t}</span>`).join("")}</div>
+    <section>
+      <h3>🛒 材料</h3>
+      <ul>${r.ingredients.map(i => `<li>${i}</li>`).join("")}</ul>
+    </section>
+    <section>
+      <h3>👨‍🍳 作り方</h3>
+      <ol>${r.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+    </section>
+  `;
+  document.getElementById("modalOverlay").classList.add("open");
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById("modalOverlay")) closeModalDirect();
+}
+function closeModalDirect() {
+  document.getElementById("modalOverlay").classList.remove("open");
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModalDirect(); });
+
+renderTagFilter();
+filterRecipes();
+</script>
+</body>
+</html>
